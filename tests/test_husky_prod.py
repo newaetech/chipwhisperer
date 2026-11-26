@@ -184,8 +184,8 @@ testRWData = [
 ]
 
 testADCTriggerData = [
-    #gain       threshold   bits    reps    desc
-    (23,        int(0.8*4096),        12,     5,      ''),
+    #gain       threshold     bits    reps    desc
+    (23,        0.8, 12,     5,      ''),
 ]
 
 
@@ -683,12 +683,12 @@ def test_adc_trigger (gain, threshold, bits, reps, desc):
         # 1. trigger on positive swing:
         scope.trigger.module = 'ADC'
         #print('Min/Max: %3.2f / %3.2f' % (min(reftrace.trace), max(reftrace.trace)))
-        scope.trigger.level = threshold * max(reftrace.trace)
+        scope.trigger.level = int(threshold * max(reftrace.trace))
         #print(scope.trigger.level)
         powertrace = cw.capture_trace(scope, target, bytearray(16), bytearray(16))
         assert powertrace is not None, 'ADC-triggered capture (max) failed on iteration %d' % i
         # 2. trigger on negative swing:
-        scope.trigger.level = threshold * min(reftrace.trace)
+        scope.trigger.level = int(min(reftrace.trace) / threshold)
         #print(scope.trigger.level)
         powertrace = cw.capture_trace(scope, target, bytearray(16), bytearray(16))
         assert powertrace is not None, 'ADC-triggered capture (min) failed on iteration %d' % i

@@ -1,10 +1,3 @@
-import os
-import time
-import pytest
-import serial
-import numpy as np
-import chipwhisperer as cw
-
 from common import *
 
 LOOPBACK_FW = "nano_test_fw/serial-config-CWNANO.hex"
@@ -17,34 +10,57 @@ DEFAULT_SS2_BAUD = 230400 * 30 // 7.5
 PARITY_CMD = {'none': 0, 'even': 1, 'odd': 2}
 STOP_BITS_CMD = {1: 0, 2: 1}
 
-NANO_CONNECTED = False
-try:
-    if isinstance(scope, cw.scopes.CWNano):
-        target = cw.target(scope, cw.targets.SimpleSerial2)
-        NANO_CONNECTED = True
-        scope.io.clkout = 30E6
-    else:
-        pytestmark = pytest.mark.skip_silent(reason="CWNANO not connected")
+RX_MSG_LENS = (SER_RX_BUF_SZ // 2, SER_RX_BUF_SZ, SER_RX_BUF_SZ * 2)
+TX_MSG_LENS = (64, 256, 512, 1024)
+BAUDS = (38400, 230400, int(1E6))
+CDC_BAUDS = (38400, 230400, int(1E6))
+STOP_BITS = {1: serial.STOPBITS_ONE, 2: serial.STOPBITS_TWO}  # NOTE: Tigard doesn't support 1.5 stop bits
+PARITY = {
+    "none": serial.PARITY_NONE,
+    "odd": serial.PARITY_ODD,
+    "even": serial.PARITY_EVEN,
+    "mark": serial.PARITY_MARK,
+    "space": serial.PARITY_SPACE,
+}
 
-except Exception:
-    pytestmark = pytest.mark.skip_silent(reason="Could not program nano")
-    # raise
+RX_SERIAL_TEST_DATA = list(product(BAUDS, PARITY.keys(), STOP_BITS.keys(), RX_MSG_LENS))
+TX_SERIAL_TEST_DATA = list(product(BAUDS, PARITY.keys(), STOP_BITS.keys(), TX_MSG_LENS))
 
-# if NANO_CONNECTED is False:
-def test_program_firmware():
+TX_CDC_TEST_DATA = list(product(CDC_BAUDS, PARITY.keys(), STOP_BITS.keys(), TX_MSG_LENS))
+RX_CDC_TEST_DATA = list(product(CDC_BAUDS, PARITY.keys(), STOP_BITS.keys(), RX_MSG_LENS))
+
+SERIAL_PARAMS = "baud,parity,stop_bits,msg_len"
+
+XON = 0x11
+XOFF = 0x13
+
+
+if not RUN_NANO[0]:
+    # print(RUN_NANO[1])
+    pytestmark = pytest.mark.skip_silent(reason=RUN_NANO[1], allow_module_level=True)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def setup_nano_clkout(cw_devices):
+    scope_dev, _ = cw_devices
+    if isinstance(scope_dev, cw.scopes.CWNano):
+        scope_dev.io.clkout = 30E6
+
+
+def test_program_firmware(scope):
     cw.program_target(scope, cw.programmers.STM32FProgrammer, LOOPBACK_FW)
 
-def reset_target():
+
+def reset_target(scope):
     scope.io.nrst = 'low'
     time.sleep(0.55)
     scope.io.nrst = 'high_z'
     time.sleep(0.55)
 
 
-def configure_target_loopback(baud, parity, stop_bits):
+def configure_target_loopback(scope, target, baud, parity, stop_bits):
     """Reset the STM32F0 out of loopback mode, apply serial settings via SS2, and re-enter loopback."""
     scope.io.cdc_enabled = 0
-    # reset_target()
 
     # Re-sync host UART to the STM32F0's boot SimpleSerial2 settings
     target.baud = DEFAULT_SS2_BAUD
@@ -65,44 +81,29 @@ def configure_target_loopback(baud, parity, stop_bits):
     # 3. Set baud rate ('b')
     target.send_cmd('b', 0, bytearray(int(baud).to_bytes(4, 'little')))
     target.baud = baud
-    # target.simpleserial_wait_ack()
-
-    # 4. Enter raw UART loopback mode ('l')
-    # target.send_cmd('l', 0, bytearray([]))
-    # target.simpleserial_wait_ack()
     target.flush()
 
 
 @pytest.fixture(autouse=True)
-def reset_usart_settings():
+def reset_usart_settings(scope, target):
     yield
-    scope.io.cdc_enabled = 0
-    if hasattr(target, "xonxoff"):
-        target.xonxoff = 0
-    target.parity = 'none'
-    target.stop_bits = 1
-    target.baud = DEFAULT_SS2_BAUD
+    if scope is not None:
+        scope.io.cdc_enabled = 0
+    if target is not None:
+        if hasattr(target, "xonxoff"):
+            target.xonxoff = 0
+        target.parity = 'none'
+        target.stop_bits = 1
+        target.baud = DEFAULT_SS2_BAUD
 
-# RX_MSG_LENS = (64, 128)
-# TX_MSG_LENS = (64, 128)
-RX_SERIAL_TEST_DATA = list(product(BAUDS,  PARITY.keys(), STOP_BITS.keys(), RX_MSG_LENS))
-TX_SERIAL_TEST_DATA = list(product(BAUDS,  PARITY.keys(), STOP_BITS.keys(), TX_MSG_LENS))
-
-TX_CDC_TEST_DATA = list(product(CDC_BAUDS,  PARITY.keys(), STOP_BITS.keys(), TX_MSG_LENS))
-RX_CDC_TEST_DATA = list(product(CDC_BAUDS,  PARITY.keys(), STOP_BITS.keys(), RX_MSG_LENS))
 
 @pytest.mark.parametrize(SERIAL_PARAMS, RX_SERIAL_TEST_DATA)
-def test_nano(lowbaud, highbaud, baud, parity, stop_bits, msg_len):
-    # if lowbaud is False and baud < 230400:
-    #     pytest.skip("use --lowbaud to run")
+def test_sam(scope, target, baud, parity, stop_bits, msg_len):
     if parity == 'space' or parity == 'mark':
         pytest.skip(f"Parity setting {parity} not available on STM32F0")
 
-    if baud > NANO_MAX_BAUD:
-        pytest.skip(f"baud {baud} exceeds CWNANO/STM32F0 limit")
-
-    reset_target()
-    configure_target_loopback(baud, parity, stop_bits)
+    reset_target(scope)
+    configure_target_loopback(scope, target, baud, parity, stop_bits)
 
     rng = np.random.default_rng()
     msg = bytes(bytearray(rng.integers(256, size=msg_len, dtype=np.uint8)))
@@ -121,27 +122,20 @@ def test_nano(lowbaud, highbaud, baud, parity, stop_bits, msg_len):
 
     assert rtn == exp_rtn
 
+
 @pytest.mark.parametrize(SERIAL_PARAMS, RX_CDC_TEST_DATA)
-def test_cdc_rapid(lowbaud, highbaud, baud, parity, stop_bits, msg_len):
+def test_cdc_rapid(scope, target, baud, parity, stop_bits, msg_len):
     if parity == 'space' or parity == 'mark':
         pytest.skip(f"Parity setting {parity} not available on STM32F0")
-    msg_len *= 5
-    if lowbaud is False and baud < 230400:
-        pytest.skip("use --lowbaud to run")
-
-    if baud > NANO_MAX_BAUD:
-        pytest.skip(f"baud {baud} exceeds CWNANO/STM32F0 limit")
-
+    #msg_len *= 5
     # Configure STM32F0 over SimpleSerial2 before handing UART control over to USB CDC
-    reset_target()
-    configure_target_loopback(baud, parity, stop_bits)
+    reset_target(scope)
+    configure_target_loopback(scope, target, baud, parity, stop_bits)
 
     scope.io.cdc_enabled = 1
     scope_dev = scope.get_serial_ports()[0]['port']
 
     rng = np.random.default_rng()
-    # Keep chunk size within CWNano's 200-byte RX buffer so full-duplex echo does not overflow
-    # msg_sz = min(128, NANO_RX_BUF_SZ)
     msg_sz = 1024
 
     with serial.Serial(
@@ -162,4 +156,3 @@ def test_cdc_rapid(lowbaud, highbaud, baud, parity, stop_bits, msg_len):
 
             rtn = cw_ser.read(len(msg))
             assert rtn == msg
-

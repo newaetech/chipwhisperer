@@ -23,6 +23,8 @@
 #==========================================================================
 
 import time
+from chipwhisperer.hardware.firmware.open_fw import fwver, fwdatetime
+import numpy as np
 
 # use this at the start of each testcase to remove dependency on order of tests:
 def reset_setup(scope, target):
@@ -185,13 +187,17 @@ def common_fpga_version_check(scope):
 
 def common_fw_version_check(scope):
     if scope._is_husky_plus:
-        assert scope.fw_version['major'] == 1
-        assert scope.fw_version['minor'] == 2
-        assert scope.sam_build_date == '09:22:46 May 26 2026'
+        assert scope.fw_version_str == fwver('cwhuskyplus')
+        assert scope.sam_build_date == fwdatetime('cwhuskyplus')
+        # assert scope.fw_version['major'] == 1
+        # assert scope.fw_version['minor'] == 3
+        # assert scope.sam_build_date == '09:22:46 May 26 2026'
     else:
-        assert scope.fw_version['major'] == 1
-        assert scope.fw_version['minor'] == 7
-        assert scope.sam_build_date == '09:22:43 May 26 2026'
+        assert scope.fw_version_str == fwver('cwhusky')
+        assert scope.sam_build_date == fwdatetime('cwhusky')
+        # assert scope.fw_version['major'] == 1
+        # assert scope.fw_version['minor'] == 7
+        # assert scope.sam_build_date == '09:22:43 May 26 2026'
 
 def common_xadc_check(scope, verbose=False, error_msg=''):
     failed = False
@@ -215,7 +221,7 @@ def common_xadc_check(scope, verbose=False, error_msg=''):
                 print('%7s: nominal: %1.2f, %s seen: %1.2f, limit: %1.2f, margin: %1.3f   %s' % (rail, nominal, worst, vseen, vlimit, vmargin, status))
     if scope.XADC.status != 'good':
         failed = True
-        print('\*** nFailing due to XADC status: %s' % scope.XADC.status)
+        print('\n*** nFailing due to XADC status: %s' % scope.XADC.status)
     if scope.XADC.max_temp >= 70.0:
         failed = True
         print('\n*** Failing due to high temperature: %s' % scope.XADC.max_temp)

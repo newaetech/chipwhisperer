@@ -441,12 +441,12 @@ testUARTTriggerData = [
 
 testADCTriggerData = [
     #gain       threshold   bits    reps    desc
-    (1,         int(0.9*4096),        12,     3,     ''),
-    (10,        int(0.9*4096),        12,     3,     ''),
-    (5,         int(0.9*4096),        8,      3,     'SLOW'),
-    (5,         int(0.5*4096),        8,      3,     ''),
-    (1,         int(0.5*4096),        12,     3,     'SLOW'),
-    (10,        int(0.5*4096),        12,     3,     'SLOW'),
+    (1,         0.9,        12,     3,     ''),
+    (10,        0.9,        12,     3,     ''),
+    (5,         0.9,        8,      3,     'SLOW'),
+    (5,         0.5,        8,      3,     ''),
+    (1,         0.5,        12,     3,     'SLOW'),
+    (10,        0.5,        12,     3,     'SLOW'),
 ]
 
 testEdgeTriggerData = [
@@ -752,17 +752,20 @@ def test_adc_reset(fulltest, reps, freq_start, freq_stop, freq_step, adc_mul_sta
     scope.adc.test_mode = False
 
 def adc_reset_test_setup():
+    global scope, target
     # reconnecting to the scope WITHOUT reprogramming the FPGA bitfile is an important part of this test:
     # NOTE: manually reset -- not ideal since it's not what we want to test
     #scope.sc._setReset(True)
     #scope.sc._setReset(False)
     # NOTE: for some reason, calling scope.dis()/con() here leads to strange errors elsewhere
-    #scope.dis()
+    scope.dis()
     #scope.con(hw_location=hw_loc)
     if NAME:
         scope = cw.scope(name=NAME, hw_location=hw_loc)
     else:
         scope = cw.scope(hw_location=hw_loc)
+
+    target = cw.target(scope)
 
     reset_setup(scope,target)
     scope.adc.test_mode = True
@@ -1832,13 +1835,13 @@ def test_adc_trigger (fulltest, gain, threshold, bits, reps, desc):
         #print("Gain:%d, max:%f, min:%f" % (gain, max(reftrace.trace), min(reftrace.trace)))
         # 1. trigger on positive swing:
         scope.trigger.module = 'ADC'
-        scope.trigger.level = threshold * max(reftrace.trace)
-        #print(scope.trigger.level)
+        scope.trigger.level = int(threshold * max(reftrace.trace))
+        print(scope.trigger.level)
         powertrace = cw.capture_trace(scope, target, bytearray(16), bytearray(16))
         assert powertrace is not None, 'ADC-triggered capture (max) failed'
         # 1. trigger on positive swing:
-        scope.trigger.level = threshold * min(reftrace.trace)
-        #print(scope.trigger.level)
+        scope.trigger.level = int(min(reftrace.trace) / threshold)
+        print(scope.trigger.level)
         powertrace = cw.capture_trace(scope, target, bytearray(16), bytearray(16))
         assert powertrace is not None, 'ADC-triggered capture (min) failed'
 
