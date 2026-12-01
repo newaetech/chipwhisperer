@@ -26,10 +26,18 @@ jobs:
     # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
       # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+
+      - name: Install Arm GNU Toolchain 13.2.1
+        uses: carlosperate/arm-none-eabi-gcc-action@v1
+        with:
+          release: '13.2.Rel1'
+
+      - name: Verify GCC Version
+        run: arm-none-eabi-gcc --version
       - name: Install compilers
         run: >- 
-          sudo apt install -y make build-essential gcc-arm-none-eabi
+          sudo apt install -y make build-essential
       - name: Clone submodule
         run: >- 
           cd firmware/mcu/hal && git submodule update --init chipwhisperer-fw-extra
