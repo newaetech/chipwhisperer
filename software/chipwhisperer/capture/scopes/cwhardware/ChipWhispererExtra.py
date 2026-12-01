@@ -2266,9 +2266,8 @@ class HuskyTrigger(TriggerSettings):
         the threshold do not each generate a trigger; cannot be used in
         conjunction with segmented capture).
         """
-        fp_offset = self.cwe.oa.fp_offset
         raw = int.from_bytes(self.cwe.oa.sendMessage(CODE_READ, "ADC_TRIGGER_LEVEL", Validate=False, maxResp=2), byteorder='little')
-        return int(raw / 2**12 * 2**self.cwe.oa.bits_per_sample)
+        return int(raw / 2**12 * 2**self.cwe.oa._bits_per_sample)
 
     @property
     def level(self):
@@ -2295,11 +2294,14 @@ class HuskyTrigger(TriggerSettings):
     def level(self, val):
         if isinstance(val, float):
             if not (-0.5 <= val <= 0.5):
-                raise ValueError("Out of range: [-0.5, 0.5]")
+                raise ValueError("Out of range: [-0.5, 0.5]. Check that you're setting an integer if you want a [0, 2**bits_per_sample] range")
             fp_offset = self.cwe.oa.fp_offset
             val = int((val + fp_offset) * 2**12)
         else:
-            val = (val / (2**self.cwe.oa.bits_per_sample)) * 2**12
+            maxval = 2**self.cwe.oa._bits_per_sample
+            if not (0 <= val <= maxval):
+                raise ValueError(f"Out of range [-0.5, {maxval}]")
+            val = int((val / maxval) * 2**12)
         self.cwe.oa.sendMessage(CODE_WRITE, "ADC_TRIGGER_LEVEL", list(int.to_bytes(val, length=2, byteorder='little')))
 
     @property
