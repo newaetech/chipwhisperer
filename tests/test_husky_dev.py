@@ -1806,7 +1806,6 @@ def test_uart_trigger (fulltest, clock, pin, pattern, mask, bytes_compared, reps
         assert scope.UARTTrigger.matched_pattern_data()[pattern_start:pattern_stop] == pattern[:bytes_compared], "matched_pattern_data (%s) doesn't match pattern (%s)" % (scope.UARTTrigger.matched_pattern_data(), pattern)
         assert scope.UARTTrigger.matched_pattern_counts[0] == (start_count + 1) % 256, "Match count didn't increase by 1"
 
-
 @pytest.mark.parametrize("gain, threshold, bits, reps, desc", testADCTriggerData)
 @pytest.mark.skipif(not target_attached, reason='No target detected')
 def test_adc_trigger (fulltest, gain, threshold, bits, reps, desc):
@@ -1831,20 +1830,19 @@ def test_adc_trigger (fulltest, gain, threshold, bits, reps, desc):
     for i in range(reps):
         scope.trigger.module = 'basic'
         scope.trigger.triggers = 'tio4'
-        reftrace = cw.capture_trace(scope, target, bytearray(16), bytearray(16))
-        #print("Gain:%d, max:%f, min:%f" % (gain, max(reftrace.trace), min(reftrace.trace)))
+        reftrace = cw.capture_trace(scope, target, bytearray(16), bytearray(16), as_int=False)
+        #print("Gain:%d, max:%f, min:%f" % (gain, max(reftrace.wave), min(reftrace.wave)))
         # 1. trigger on positive swing:
         scope.trigger.module = 'ADC'
-        scope.trigger.level = int(threshold * max(reftrace.trace))
-        print(scope.trigger.level)
+        scope.trigger.level = threshold * max(reftrace.trace)
+        #print(scope.trigger.level)
         powertrace = cw.capture_trace(scope, target, bytearray(16), bytearray(16))
         assert powertrace is not None, 'ADC-triggered capture (max) failed'
         # 1. trigger on positive swing:
-        scope.trigger.level = int(min(reftrace.trace) / threshold)
-        print(scope.trigger.level)
+        scope.trigger.level = threshold * min(reftrace.trace)
+        #print(scope.trigger.level)
         powertrace = cw.capture_trace(scope, target, bytearray(16), bytearray(16))
         assert powertrace is not None, 'ADC-triggered capture (min) failed'
-
 
 @pytest.mark.parametrize("pin, edges, oversamp, check, reps, desc", testEdgeTriggerData)
 @pytest.mark.skipif(not target_attached, reason='No target detected')

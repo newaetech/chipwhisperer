@@ -659,11 +659,14 @@ def test_glitch_stress_test(stress, clock, offset, oversamp, reps, steps_per_poi
 
 @pytest.mark.parametrize("gain, threshold, bits, reps, desc", testADCTriggerData)
 @pytest.mark.skipif(not target_attached, reason='No target detected')
-def test_adc_trigger (gain, threshold, bits, reps, desc):
+def test_adc_trigger (fulltest, gain, threshold, bits, reps, desc):
+    if not fulltest and 'SLOW' in desc:
+        pytest.skip("use --fulltest to run")
+        return None
     reset_setup(scope,target)
     scope.default_setup(verbose=False)
     time.sleep(0.1)
-    assert scope.clock.pll.pll_locked == True, 'Unexpected clock-setting problem.'
+    assert scope.clock.pll.pll_locked == True
     reset_target(scope)
     time.sleep(0.1)
     target.baud = 38400
@@ -678,21 +681,19 @@ def test_adc_trigger (gain, threshold, bits, reps, desc):
     for i in range(reps):
         scope.trigger.module = 'basic'
         scope.trigger.triggers = 'tio4'
-        reftrace = cw.capture_trace(scope, target, bytearray(16), bytearray(16))
-        #print("Gain:%d, max:%f, min:%f" % (gain, max(reftrace\.trace), min(reftrace.trace)))
+        reftrace = cw.capture_trace(scope, target, bytearray(16), bytearray(16), as_int=False)
+        #print("Gain:%d, max:%f, min:%f" % (gain, max(reftrace.wave), min(reftrace.wave)))
         # 1. trigger on positive swing:
         scope.trigger.module = 'ADC'
-        #print('Min/Max: %3.2f / %3.2f' % (min(reftrace.trace), max(reftrace.trace)))
-        scope.trigger.level = int(threshold * max(reftrace.trace))
+        scope.trigger.level = threshold * max(reftrace.trace)
         #print(scope.trigger.level)
         powertrace = cw.capture_trace(scope, target, bytearray(16), bytearray(16))
-        assert powertrace is not None, 'ADC-triggered capture (max) failed on iteration %d' % i
-        # 2. trigger on negative swing:
-        scope.trigger.level = int(min(reftrace.trace) / threshold)
+        assert powertrace is not None, 'ADC-triggered capture (max) failed'
+        # 1. trigger on positive swing:
+        scope.trigger.level = threshold * min(reftrace.trace)
         #print(scope.trigger.level)
         powertrace = cw.capture_trace(scope, target, bytearray(16), bytearray(16))
-        assert powertrace is not None, 'ADC-triggered capture (min) failed on iteration %d' % i
-
+        assert powertrace is not None, 'ADC-triggered capture (min) failed'
 
 
 @pytest.mark.parametrize("clock, adc_mul, bits, emode, threshold, interval_threshold, offset, reps, desc", testSADTriggerData)

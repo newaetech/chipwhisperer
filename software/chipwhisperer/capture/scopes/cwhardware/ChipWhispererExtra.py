@@ -2252,16 +2252,15 @@ class HuskyTrigger(TriggerSettings):
             if start > 0 and end > 0 and start > end:
                 scope_logger.warning('window %d is such that this trigger will never fire! (start=%d, end=%d)' % (i, start, end))
 
-
     @property
-    def level(self):
+    def level_int(self):
         """For triggering on ADC sample exceeding a treshold,
         when scope.trigger.module = 'ADC'.
 
-        Sets the trigger threshold, in the range [-0.5, 0.5].
+        Sets the trigger threshold, in the range [-0.5, 0.5], or [0, 2**scope.adc.bits_per_sample].
 
-        If positive, triggers when the ADC sample exceeds this setting;
-        if negative, triggers when the ADC sample is below this setting.
+        If positive (or >0.5*2**scope.adc.bits_per_sample), triggers when the ADC sample exceeds this setting;
+        if negative (or <0.5*2**scope.adc.bits_per_sample), triggers when the ADC sample is below this setting.
 
         Only a single trigger is issued (i.e. multiple samples exceeding
         the threshold do not each generate a trigger; cannot be used in
@@ -2269,14 +2268,38 @@ class HuskyTrigger(TriggerSettings):
         """
         fp_offset = self.cwe.oa.fp_offset
         raw = int.from_bytes(self.cwe.oa.sendMessage(CODE_READ, "ADC_TRIGGER_LEVEL", Validate=False, maxResp=2), byteorder='little')
-        return raw
+        return int(raw / 2**12 * 2**self.cwe.oa.bits_per_sample)
+
+    @property
+    def level(self):
+        """For triggering on ADC sample exceeding a treshold,
+        when scope.trigger.module = 'ADC'.
+
+        Sets the trigger threshold, in the range [-0.5, 0.5], or [0, 2**scope.adc.bits_per_sample].
+
+        If positive (or >0.5*2**scope.adc.bits_per_sample), triggers when the ADC sample exceeds this setting;
+        if negative (or <0.5*2**scope.adc.bits_per_sample), triggers when the ADC sample is below this setting.
+
+        Only a single trigger is issued (i.e. multiple samples exceeding
+        the threshold do not each generate a trigger; cannot be used in
+        conjunction with segmented capture).
+
+        .. note::
+            Still returns a floating point value by default. To get the level as an integer, use level_int
+        """
+        fp_offset = self.cwe.oa.fp_offset
+        raw = int.from_bytes(self.cwe.oa.sendMessage(CODE_READ, "ADC_TRIGGER_LEVEL", Validate=False, maxResp=2), byteorder='little')
+        return raw / 2**12 - fp_offset
 
     @level.setter
     def level(self, val):
-        if not (0 <= val <= int(2**12)):
-            raise ValueError(f"Out of range: [0, {2**12}]")
-        # fp_offset = self.cwe.oa.fp_offset
-        # val = int((val + fp_offset) * 2**12)
+        if isinstance(val, float):
+            if not (-0.5 <= val <= 0.5):
+                raise ValueError("Out of range: [-0.5, 0.5]")
+            fp_offset = self.cwe.oa.fp_offset
+            val = int((val + fp_offset) * 2**12)
+        else:
+            val = (val / (2**self.cwe.oa.bits_per_sample)) * 2**12
         self.cwe.oa.sendMessage(CODE_WRITE, "ADC_TRIGGER_LEVEL", list(int.to_bytes(val, length=2, byteorder='little')))
 
     @property
