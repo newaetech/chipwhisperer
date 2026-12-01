@@ -17,6 +17,8 @@ V7.0.0:
       * Blink error light when serial overrun happens
     * Add MixColumnsAttack class
     * Added iterators for KTP classes
+    * Fixed arm-none-eabi-gcc version (13.2.1)
+    * Linux install script
 
   New Features:
     * New ChipWhisperer Project class
