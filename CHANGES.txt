@@ -6,6 +6,7 @@ V7.0.0:
       * See https://chipwhisperer-husky-fpga.readthedocs.io/en/latest/Architecture/adc_highlevel_update.html for more detail
     * Full overhaul of ChipWhisperer Analyzer
       * Greatly improves speed, external libraries no longer needed
+      * Improved results API
     * Full overhaul of ChipWhisperer Projects
       * Based on Zarr arrays
     * Change ChipWhisperer capture devices to return traces as integers by default
@@ -15,6 +16,7 @@ V7.0.0:
       * Improved testing for serial communications
       * Blink error light when serial overrun happens
     * Add MixColumnsAttack class
+    * Added iterators for KTP classes
 
   New Features:
     * New ChipWhisperer Project class
