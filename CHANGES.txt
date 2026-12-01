@@ -1,3 +1,60 @@
+V7.0.0:
+  Major Updates:
+    * Overhaul of Husky/Husky Plus ADC storage
+      * Large increase storage sizes for 8-bit mode
+      * Increases in 12-bit storage sizes, except Husky 12-bit presamples
+      * See https://chipwhisperer-husky-fpga.readthedocs.io/en/latest/Architecture/adc_highlevel_update.html for more detail
+    * Full overhaul of ChipWhisperer Analyzer
+      * Greatly improves speed, external libraries no longer needed
+    * Full overhaul of ChipWhisperer Projects
+      * Based on Zarr arrays
+    * Change ChipWhisperer capture devices to return traces as integers by default
+      * Update other parts of codebase to reflect this
+    * New ChipWhisperer firmware with improved serial communication
+      * Increased reliability, performance, and buffer size
+      * Improved testing for serial communications
+      * Blink error light when serial overrun happens
+    * Add MixColumnsAttack class
+
+  New Features:
+    * New ChipWhisperer Project class
+      * reduce method for taking subset of project traces
+      * Full zipfile support
+    * New ChipWhisperer Analyzer CPA class
+      * Support for saving CPA results to disk
+      * Improve Jupyter plotting support
+      * Reworked SAD resync
+      * Added trace_range and sample_range methods to CPA attack
+    * Add glitch controller result grouping
+    * Add quick install script for Linux
+    * New bit-banging and I2C demo notebooks
+    * Added new "Tips & Tricks" guides
+    * Add TPIU pure-python parser (done by @jmichelp)
+    * Show rom and ram usage after building firmware (done by @trick2011)
+    * Add support for hardware ECC on K82F (done by @jmichelp)
+    * Drain serial output during memory glitch dump (@FreedomLabsIO)
+
+  Bugfixes:
+    * Switch to Numpy >= 2.0.0
+    * Fix minor issues with GlitchController
+    * Fix issue with asynchronous basic trigger on Husky
+    * Fix connection issue on some Linux distributions
+    * Fix issue with Bulk Writes on CW310
+    * Remove deprecated libraries (FastDTW and pkg_resources)
+    * Fix SimpleSerial RSA compilation on XMEGA (done by @makejimmi)
+    * Improve Husky segmented capture API (done by @dnovitski)
+    * Specify behaviour of 'v' SimpleSerial command in the documentation (done by @xsimplex)
+    * Fix pkg_resources deprecation warning in TraceWhisperer.py (done by @my-rooftop)
+    * register CWHUSKY; rename CW{308->312}_SAM4S; rm 'end' from 'clean' (done by @OChicken)
+    * Fix glitch ext_offset in fault101/2_1 (done by @metermult)
+    * Remove broken line in SCA201 Lab2_1 (done by @basdequinze)
+    * Fix CWNano being labelled as supported for SCA201 Lab 2_2 (done by @basdequinze)
+    * Fix link to Husky USERIO Clocks notebook (done by @omarKmekkawy)
+
+  Deprecated Features:
+    * Preprocessors aside from ResyncSAD
+    * DTW resync lab
+
 V6.0.0
   Major Updates:
     * Move hardware folder to firmware

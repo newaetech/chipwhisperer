@@ -19,6 +19,14 @@ ChipWhisperer Nano:
     Fix CDC RX requiring CDC TX before working
   v0.62:
     Add MPSSE enabled usb command
+  v0.64:
+    Add clock reset command
+  v0.66:
+    Add functionality to error LED
+  v0.67:
+    Rework serial
+    Add command for reading serial buffer size
+    Add USART status command
 
 ChipWhisperer Lite:
   v0.11:
@@ -46,6 +54,12 @@ ChipWhisperer Lite:
     Fix CDC RX requiring CDC TX before working
   v0.62:
     Add MPSSE enabled usb command (fixes mpsse breaking upon reconnect)
+  v0.65:
+    Add functionality to error LED
+  v0.66
+    Rework serial
+    Add command for reading serial buffer size
+    Add USART status command
 
 ChipWhisperer Pro:
   v1.0:
@@ -72,6 +86,12 @@ ChipWhisperer Pro:
     Fix CWPro crash during some serial communication
   v1.62:
     Add MPSSE enabled usb command (fixes mpsse breaking upon reconnect)
+  v1.66:
+    Add functionality to error LED
+  v1.67
+    Rework serial
+    Add command for reading serial buffer size
+    Add USART status command
 
 ChipWhisperer Husky:
   v1.0:
@@ -84,6 +104,22 @@ ChipWhisperer Husky:
     Add MPSSE enabled usb command (fixes mpsse breaking upon reconnect)
     Fix CDC RX requiring CDC TX before working
     Fix CWPro crash during some serial communication
+  v1.4:
+    Fixed issue with SWD mode with Husky by allow us to set the TMS pin direction
+  v1.5
+    Added functionality to error LED pin
+  v1.8:
+    Rework serial
+    Add command for reading serial buffer size
+    Add USART status command
+
+ChipWhisperer Husky Plus:
+  v1.0:
+    Initial release
+  v1.4:
+    Rework serial
+    Add command for reading serial buffer size
+    Add USART status command
 
 ChipWhisperer CW305:
   v0.11:
@@ -111,3 +147,7 @@ ChipWhisperer CW310:
     Fix FPGA communication for >64 byte packets
   v1.2.0:
     Add MPSSE
+  v1.3.0:
+    Rework serial
+    Add command for reading serial buffer size
+    Add USART status command
