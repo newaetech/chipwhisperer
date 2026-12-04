@@ -112,6 +112,7 @@ scope.clock **(Husky Only)**
 
 .. autoclass:: chipwhisperer.capture.scopes.cwhardware.ChipWhispererHuskyClock.ChipWhispererHuskyClock
     :members:
+    :exclude-members: clear_adc_unlock, check_clock_loss
 
 scope.io
 --------

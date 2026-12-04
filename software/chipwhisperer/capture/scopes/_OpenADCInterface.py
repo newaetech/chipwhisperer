@@ -244,14 +244,21 @@ class OpenADCInterface(util.DisableNewAttr):
 
         return bytearray(data)
 
-    def _address_str2int(self, address):
+    def _address_str2int(self, address, check_only=False):
         if type(address) is str:
             if address in self.registers:
-                return self.registers[address]
+                if check_only:
+                    return True
+                else:
+                    return self.registers[address]
             else:
-                raise KeyError('Unknown register %s' % address)
+                if check_only:
+                    return False
+                else:
+                    raise KeyError('Unknown register %s' % address)
         else:
             return address
+
 
 
     def msg_write(self, address, payload):

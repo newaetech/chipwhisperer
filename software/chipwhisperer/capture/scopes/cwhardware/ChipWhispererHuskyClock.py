@@ -106,6 +106,7 @@ class CDCI6214(util.DisableNewAttr):
         self._resets_avoided = 0
         self._consistant_mode = True # set to False for risky legacy behaviour that can lead to https://github.com/newaetech/chipwhisperer/issues/490
         self._reset_required = False
+        self._clock_drop_expected = False
         self._given_target_freq = None
         self._min_vco = 2400e6
         self._max_vco = 2800e6
@@ -230,9 +231,13 @@ class CDCI6214(util.DisableNewAttr):
         reg_val[0] |= bits_to_set[0]
         reg_val[1] |= bits_to_set[1]
 
+        new_value = (reg_val[0]) | (reg_val[1] << 8)
+
         if update_cache_only:
-            scope_logger.debug('CDCI6214 updating register cache: addr 0x%02x, payload 0x%04x; %s' % (addr, (reg_val[0]) | (reg_val[1] << 8), msg))
-            self.cached_reg[addr][1] = (reg_val[0]) | (reg_val[1] << 8)
+            scope_logger.debug('CDCI6214 updating register cache: addr 0x%02x, payload 0x%04x; %s' % (addr, new_value, msg))
+            if new_value != self.cached_reg[addr][1]:
+                self.cached_reg[addr][2] = True # mark as changed
+            self.cached_reg[addr][1] = new_value
             if not self.regs[addr][3]:
                 scope_logger.warning('this register (%s) will NOT get written out by write_cached_registers' % self.regs[addr][2])
         else:
@@ -262,20 +267,46 @@ class CDCI6214(util.DisableNewAttr):
         else:
             for addr in range(0x47):
                 val = self.read_reg(addr, True)
-                self.cached_reg.append([addr, val])
+                changed = False
+                self.cached_reg.append([addr, val, changed])
             self._registers_cached = True
 
-    def write_cached_registers(self):
+    def write_cached_registers(self, force_all=False):
         """ Write all CDCI6214 using cached_reg, in the proper order.
+        Unless force_all is set, the CH1_CTRLx registers are *not* written if
+        their updated values are not different from their cached values. We do
+        this because re-writing them (even if the values don't change) causes
+        the target clock to drop for a few cycles, and we like to avoid that as
+        much as possible.
+
+        Args:
+            force_all (bool): when set, update also the CH1_CTRLx registers
+                even if they have not changed.
+
         """
+        wrote = []
+        ch1_ctrl_addresses = list(range(0x23, 0x29))
         if not self._registers_cached:
             raise ValueError('write_cached_registers: registers have not been cached!')
         self._registers_cached = False
+        if force_all:
+            write_ch1 = True
+        else:
+            write_ch1 = False
+            for r in self.cached_reg:
+                if r[0] in ch1_ctrl_addresses and r[2]:
+                    write_ch1 = True
+                    break
         for r in self.cached_reg[::-1]: # datasheet recommends to write in reverse order
             addr = r[0]
             data = r[1]
             if self.regs[addr][3]:
-                self.write_reg(addr, data)
+                if addr in ch1_ctrl_addresses and not write_ch1:
+                    pass
+                else:
+                    wrote.append(addr)
+                    self.write_reg(addr, data)
+        scope_logger.info('wrote %d cached registers (%s)' % (len(wrote), wrote))
 
     def dump_cdci_regs(self):
         for reg in self.regs:
@@ -366,6 +397,7 @@ class CDCI6214(util.DisableNewAttr):
 
         Maybe need to do to lock PLL?
         """
+        scope_logger.info('PLL reset!')
         self.update_reg(0x0, 1 << 2, 0x00, msg='soft reset', update_cache_only=False)
         # wait enough time for PLL to re-lock (obtained empirically)
         time.sleep(self._reset_time)
@@ -374,6 +406,7 @@ class CDCI6214(util.DisableNewAttr):
         if self._reset_required:
             self._resets_needed += 1
             self.reset()
+            self.sync_clocks()
             self._reset_required = False
         else:
             self._resets_avoided += 1
@@ -382,7 +415,7 @@ class CDCI6214(util.DisableNewAttr):
     def sync_clocks(self):
         """Send a resync pulse to the internal synchronization blocks.
 
-        Resync clocks.
+        Resync clocks. Can cause clocks to drop out.
         """
         self.update_reg(0x00, 1 << 5, 0x00, msg='sync clocks', update_cache_only=False)
 
@@ -554,6 +587,7 @@ class CDCI6214(util.DisableNewAttr):
         # This code block is kept in case the old behaviour is required; re-enable it by setting scope.clock.pll._consistant_mode 
         # to False, but *** use at your own risk! ***.
         no_freq_change = ((input_freq == self._old_in_freq) and (target_freq == self._old_target_freq))
+        #scope_logger.warning('no_freq_change: %s (input_freq=%d, _old_in_freq=%d, target_freq=%d, ._old_target_freq=%d)' % (no_freq_change, input_freq, self._old_in_freq, target_freq, self._old_target_freq))
         if (force_recalc is False) and (not self._consistant_mode) and no_freq_change:
             scope_logger.info("Input and target frequency unchanged, avoiding PLL changes so as not to drop out target clock")
             old_div = self.get_outdiv(3)
@@ -677,6 +711,7 @@ class CDCI6214(util.DisableNewAttr):
         self.set_prescale(1, best_prescale)
 
         relock = False
+        ch1_outdiv_change = False
         if self.get_fb_prescale() != best_fb_prescale:
             self.set_fb_prescale(best_fb_prescale)
             relock = True
@@ -687,7 +722,10 @@ class CDCI6214(util.DisableNewAttr):
             self.set_pll_mul(best_pll_mul)
             relock = True
         
-        self.set_outdiv(1, best_out_div)
+        if self.get_outdiv(1) != best_out_div:
+            self.set_outdiv(1, best_out_div)
+            ch1_outdiv_change = True
+
         if self.pll_src == 'fpga':
             self.set_outdiv(2, best_out_div)
 
@@ -697,12 +735,18 @@ class CDCI6214(util.DisableNewAttr):
             # if the user wants the ADC clock off, turn it off
             self.set_outdiv(3, 0)
 
-        if (not self.pll_locked) or relock:
-            scope_logger.info('Reset needed after changing clock settings.')
-            scope_logger.info('Target clock may drop; you may need to reset your target.')
-            if no_freq_change and pll_src == 'xtal': # if user only changed adc_mul, a disturbance in the target clock may not be expected, so promote this to a warning:
-                scope_logger.warning('Target clock may drop; you may need to reset your target.')
-            self._reset_required = True
+        if (not self.pll_locked) or relock or ch1_outdiv_change:
+            # if user only changed adc_mul, a disturbance in the target clock may not be expected, so issue a warning:
+            if no_freq_change and pll_src == 'xtal': 
+                scope_logger.warning('Target clock may drop; you may need to reset your target (set_outfreqs).')
+            
+            if ch1_outdiv_change:
+                self._clock_drop_expected = True
+                self._reset_required = True
+            else:
+                self._clock_drop_expected = True
+                self._reset_required = True
+                scope_logger.info('PLL Reset needed after changing clock settings.')
 
         self._old_in_freq = input_freq
         self._old_target_freq = target_freq
@@ -713,6 +757,7 @@ class CDCI6214(util.DisableNewAttr):
         ratio = 1 / best_in_div * best_pll_mul * best_fb_prescale / best_prescale / best_out_div
         if ratio != 1.0 and pll_src != 'xtal':
             scope_logger.error('Uh-oh, this should not happen :-/ ratio = %f' % ratio)
+
 
     @property
     def _warning_freq(self):
@@ -1148,6 +1193,40 @@ class ChipWhispererHuskyClock(util.DisableNewAttr):
             self._adc_error_enabled(True)
         return inner
 
+    def check_clock_loss(fn: Callable): # type: ignore
+        """Sets up and uses dedicated FPGA clock counter to detect with good
+        confidence whether the Husky-generated target clock drops. Use this as
+        a decorator around methods for which you want to check whether the
+        clock dropped or not; set self.pll._clock_drop_expected to get the
+        desired behaviour.
+
+        Because this FPGA functionality is currently used only for internal
+        testing and is not in any released bitfiles, we accomodate bitfiles
+        that don't have the this functionality by testing for the
+        existence of the CLOCK_DROP register.
+        TODO-later: remove the check when Husky bitfiles are updated.
+
+        """
+        def inner(self, *args, **kwargs) :
+            MAXDELTA = 2
+            if self.oa._address_str2int(address='CLOCK_DROP', check_only=True):
+                exists = True
+                self.oa.sendMessage(CODE_WRITE, "CLOCK_DROP", [0])
+                self.oa.sendMessage(CODE_WRITE, "CLOCK_DROP", [1])
+            else:
+                exists = False
+            fn(self, *args, **kwargs)
+            if exists:
+                maxdelta = int.from_bytes(self.oa.sendMessage(CODE_READ, "CLOCK_DROP", maxResp=4) , byteorder='little')
+                self.oa.sendMessage(CODE_WRITE, "CLOCK_DROP", [0])
+            if exists and maxdelta > MAXDELTA and not self.pll._clock_drop_expected:
+                scope_logger.error('Clock may have dropped unexpectedly. If target is clocked by ChipWhisperer, it may may need to be reset. (maxdelta = %d)' % maxdelta)
+            elif exists:
+                scope_logger.info('check_clock_loss: measured maxdelta = %d' % maxdelta)
+            self.pll._clock_drop_expected = False
+        return inner
+
+
     def __init__(self, oaiface : OpenADCInterface, fpga_clk_settings : ClockSettings, mmcm1, mmcm2, adc: ADS4128Settings):
         super().__init__()
 
@@ -1160,11 +1239,12 @@ class ChipWhispererHuskyClock(util.DisableNewAttr):
         self.adc = adc
         self.fpga_clk_settings = fpga_clk_settings
         self.fpga_clk_settings.freq_ctr_src = "extclk"
+        self._quiet = True # don't want to see the "clock may drop" message from setting adc_phase to 0 upon connecting:
         self.adc_phase = 0 # type: ignore
+        self._quiet = False
         self._extclk_tolerance_cached = 100e3
         self._extclk_tolerance_enabled = False
         self.extclk_monitor_enabled = False
-        self._quiet = False
         self.disable_newattr()
 
     @property
@@ -1338,6 +1418,12 @@ class ChipWhispererHuskyClock(util.DisableNewAttr):
         Note that the value of adc_mul affects how closely clkgen_freq can be matched
         to the requested frequency. See clkgen_freq for more information.
 
+        .. warning:: When Husky is generating the target clock, changing this setting 
+            sometimes results in the target clock dropping for a few cycles.
+            Whether or not this happens depends on the clock rates and the
+            desired change. If the clock is dropped, the target may need to be
+            reset.
+
         :Getter: The currently set adc multiplier
 
         :Setter: Set the adc multiplier
@@ -1345,6 +1431,7 @@ class ChipWhispererHuskyClock(util.DisableNewAttr):
         return self.pll.adc_mul
 
     @adc_mul.setter # type: ignore
+    @check_clock_loss
     @clear_adc_unlock
     def adc_mul(self, mul):
         self._cached_adc_freq = None
@@ -1353,7 +1440,6 @@ class ChipWhispererHuskyClock(util.DisableNewAttr):
             self.pll._adc_mul_setter(mul)
             self.pll.write_cached_registers()
             self.pll._reset_if_needed()
-            self.pll.sync_clocks()
             self._update_adc_speed_mode(mul, self.clkgen_freq)
         except Exception as e:
             if not self._quiet:
@@ -1430,16 +1516,20 @@ class ChipWhispererHuskyClock(util.DisableNewAttr):
         Negative values are not possible when scope.clock.clkgen_src is
         'extclk'.
 
-        Note: The actual phase is a 6 bit signed value, which can be set via
-        scope.clock.adc_phase_raw. The maximum phase depends on internal PLL
-        settings (which are dependent on the target and ADC clock frequencies),
-        and is given by scope.clock.pll.max_phase_percent. The phase step size
-        is scope.clock.pll.adc_phase_step_size.
+        .. note:: The actual phase is a 6 bit signed value, which can be set via
+            scope.clock.adc_phase_raw. The maximum phase depends on internal PLL
+            settings (which are dependent on the target and ADC clock frequencies),
+            and is given by scope.clock.pll.max_phase_percent. The phase step size
+            is scope.clock.pll.adc_phase_step_size.
 
-        Warning: under some conditions, the phase may not be consistent (i.e.
-        vary from run to run of a notebook), or it may have a
-        frequency-dependent offset. The conditions which lead to this are
-        flagged as warnings when scope.clock properties are set.
+        .. warning:: Under some conditions, the phase may not be consistent (i.e.
+            vary from run to run of a notebook), or it may have a
+            frequency-dependent offset. The conditions which lead to this are
+            flagged as warnings when scope.clock properties are set.
+
+        .. warning:: When Husky is generating the target clock, changing this setting 
+            usually results in the target clock dropping for a few cycles; this
+            may require the target to be reset.
 
         :Getter: Gets the current adc_phase.
 
@@ -1466,6 +1556,8 @@ class ChipWhispererHuskyClock(util.DisableNewAttr):
         else:
             self.pll.target_delay = phase_steps
             self.pll.adc_delay = 0
+        if self.clkgen_src == 'system' and not self._quiet:
+            scope_logger.warning('Target clock may drop; you may need to reset your target (adc_phase).')
 
 
     @property
