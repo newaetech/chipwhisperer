@@ -56,7 +56,8 @@ The FPGA board also contains multiple features specific for power analysis & fau
 
 ### OpenTitan
 
-If you want to use OpenTitan with the CW340, we recommend following their instructions at https://github.com/lowRISC/opentitan/blob/master/doc/getting_started/setup_fpga.md
+If you want to use OpenTitan with the CW340, we recommend following their instructions on their
+[FPGA Setup page](https://opentitan.org/book/doc/getting_started/setup_fpga.html).
 
 ### Custom Bitstreams
 
