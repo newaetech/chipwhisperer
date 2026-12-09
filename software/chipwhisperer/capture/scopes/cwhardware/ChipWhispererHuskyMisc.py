@@ -944,6 +944,7 @@ class USERIOSettings(util.DisableNewAttr):
         rtn['clock_enabled'] = self.clock_enabled
         rtn['clocks'] = self.clocks
         rtn['clock_source'] = self.clock_source
+        rtn['clock_source_freq'] = self.clock_source_freq
         rtn['clocks_locked'] = self.clocks_locked
         rtn['drive_data'] = self.drive_data
         rtn['status'] = self.status

@@ -1306,8 +1306,9 @@ class ChipWhispererHuskyClock(util.DisableNewAttr):
                 self.pll._reset_if_needed()
                 self.pll.sync_clocks()
                 self.pll.update_fpga_vco(self.pll._mmcm_vco_freq)
+                self.oa.sendMessage(CODE_WRITE, "EXTERNAL_CLOCK", [0])
             except Exception as e:
-                scope_logger.error('Failed to update clkgen_freq: %s' % e)
+                scope_logger.error('Failed to update clkgen_src: %s' % e)
                 self.pll._registers_cached = False
 
         elif clk_src in ["extclk", 'extclk_aux_io']:
@@ -1331,8 +1332,9 @@ class ChipWhispererHuskyClock(util.DisableNewAttr):
                 self.pll.sync_clocks()
                 self.extclk_monitor_enabled = True
                 self.pll.update_fpga_vco(self.pll._mmcm_vco_freq)
+                self.oa.sendMessage(CODE_WRITE, "EXTERNAL_CLOCK", [1])
             except Exception as e:
-                scope_logger.error('Failed to update clkgen_freq: %s' % e)
+                scope_logger.error('Failed to update clkgen_src: %s' % e)
                 self.pll._registers_cached = False
         else:
             raise ValueError("Invalid src settings! Must be 'internal', 'system', 'extclk' or 'extclk_aux_io', not {}".format(clk_src))
