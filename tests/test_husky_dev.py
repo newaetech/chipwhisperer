@@ -131,6 +131,8 @@ else:
     OVERCLOCK1 = 210e6
     OVERCLOCK2 = 250e6
 
+MAX_LA_CLOCK = MAXCLOCK*1.2
+
 # use this at the start of each testcase to remove dependency on order of tests:
 reset_setup(scope,target)
 
@@ -526,6 +528,28 @@ testAsyncTriggerData = [
     ('max',         10e6,       1,      300,        'async_trigger'),
     ('max',         10e6,       5,      1000,       'async_trigger_SLOW'),
 ]
+
+testLAData = [
+    #overamp        reps        desc
+    (1,             10,         'LA_x1'),
+    ('max',         10,         'LA_max'),
+    (1,             100,        'LA_x1_slow'),
+    (4,             100,        'LA_x4_slow'),
+    (8,             100,        'LA_x8_slow'),
+    ('max',         100,        'LA_max_slow'),
+]
+
+testTriggerFIFOData = [
+    #adc_mul        reps        triggers    desc
+    (1,             5,          100,        '100_trigger_fifo_x1'),
+    (1,             2,          'max',      'max_trigger_fifo_x1'),
+    ('max',         2,          'max',      'max_trigger_fifo_max'),
+    (1,             5,          'max',      'max_trigger_fifo_x1_SLOW'),
+    (4,             5,          'max',      'max_trigger_fifo_x4_SLOW'),
+    (8,             5,          'max',      'max_trigger_fifo_x8_SLOW'),
+    ('max',         5,          'max',      'max_trigger_fifo_max_SLOW'),
+]
+
 
 
 def test_fpga_version():
@@ -2358,6 +2382,93 @@ def test_async_trigger(fulltest, clock_stop, clock_step, steps, captures, desc):
             else:
                 hits += 1
         assert misses == 0, '%d hits, %d misses' % (hits, misses)
+
+
+@pytest.mark.parametrize("oversamp, reps, desc", testLAData)
+def test_la_fifo(fulltest, oversamp, reps, desc):
+    # fills LA/trace shared FIFO with count-up pattern
+    if not fulltest and 'SLOW' in desc:
+        pytest.skip("use --fulltest to run")
+        return None
+    reset_setup(scope,target)
+    scope.clock.clkgen_src = 'system'
+    scope.clock.clkgen_freq = 10e6
+    if oversamp == 'max':
+        oversamp = int(MAX_LA_CLOCK/scope.clock.clkgen_freq)
+    scope.LA.enabled = True
+    scope.LA.oversampling_factor = oversamp
+    scope.LA.capture_depth = scope.LA.max_capture_depth
+    scope.fpga_reg_write('LA_CAPTURE_GROUP', [7])
+    for r in range(reps):
+        scope.LA.arm()
+        scope.LA.trigger_now()
+        raw = scope.LA.read_capture_data()
+
+        words = []
+        for entry in raw:
+            bignum = int.from_bytes(entry, byteorder='little')
+            words.append((bignum >> 9) & 0x1FF)
+            words.append(bignum & 0x1FF)
+        last_word = words[0]
+        for i,word in enumerate(words[1:]):
+            assert word == (last_word + 1) % 512, 'Error on word %d, rep %d' % (i+1, r)
+            last_word = word
+        assert len(words) == scope.LA.capture_depth, 'Incorrect capture size!'
+
+    scope.fpga_reg_write('LA_CAPTURE_GROUP', [0])
+    scope.LA.oversampling_factor = 1
+    scope.LA.enabled = False
+
+
+@pytest.mark.parametrize("adc_mul, reps, triggers, desc", testTriggerFIFOData)
+@pytest.mark.skipif(not target_attached, reason='No target detected')
+def test_trigger_fifo(fulltest, adc_mul, reps, triggers, desc):
+    if not fulltest and 'SLOW' in desc:
+        pytest.skip("use --fulltest to run")
+        return None
+    reset_setup(scope,target)
+    scope.default_setup(verbose=False)
+    scope.clock.clkgen_src = 'system'
+    if adc_mul == 'max':
+        adc_mul = int(MAXCLOCK/scope.clock.clkgen_freq)
+    if triggers == 'max':
+        if scope._is_husky_plus:
+            triggers = 2048
+        else:
+            triggers = 1024
+
+    scope.clock.adc_mul = adc_mul
+    scope.adc.samples = 5
+    scope.adc.segments = triggers
+    scope.adc.disable_clip_and_lo_gain_errors(True)
+
+    target.baud = 38400
+    reset_target(scope)
+
+    target.set_key(bytearray(16))
+    target.simpleserial_write('n', list(int.to_bytes(triggers, length=2, byteorder='big')))
+
+    for r in range(reps):
+        scope.arm()
+        target.simpleserial_write('f', bytearray(16))
+        ret = scope.capture()
+        assert scope.adc.errors == False, scope.adc.errors
+        if ret:
+            if verbose: print("Timeout.")
+            errors += 1
+        time.sleep(0.1)
+        if not target.is_done():
+            if verbose: print("Target did not finish.")
+            errors += 1
+        wave = scope.get_last_trace()
+        assert wave is not None
+        resp = target.simpleserial_read('r', target.output_len)
+
+        assert len(wave) == scope.adc.samples * triggers, 'Incorrect capture size'
+        ttimes = scope.trigger.get_trigger_times()
+        assert len(ttimes) == triggers - 1, 'Incorrect number of triggers seen'
+        for t in ttimes[1:]:
+            assert ttimes[0] == t, 'Incorrect trigger time'
 
 
 def capture_trace(sendcommand, as_int=False):
