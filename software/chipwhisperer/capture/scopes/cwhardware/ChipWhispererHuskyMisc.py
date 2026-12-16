@@ -464,7 +464,7 @@ class LEDSettings(util.DisableNewAttr):
         be updated to account for this).
 
         """
-        raw = self.oa.sendMessage(CODE_READ, "LED_SELECT", maxResp=1)[0]
+        raw = self.oa.sendMessage(CODE_READ, "HUSKY_OADC_MISC", maxResp=1)[0] >> 2
         if raw == 0:   return "0 (default, as labelled)"
         elif raw == 1: return "1 (USB and CLKGEN clock heartbeats)"
         elif raw == 2: return "2 (ADC clock heartbeats)"
@@ -477,7 +477,9 @@ class LEDSettings(util.DisableNewAttr):
     def setting(self, val):
         if val < 0 or val > 5:
             raise ValueError
-        self.oa.sendMessage(CODE_WRITE, "LED_SELECT", [val])
+        data = self.oa.sendMessage(CODE_READ, "HUSKY_OADC_MISC", maxResp=1)[0] & 0x03
+        data += val << 2
+        self.oa.sendMessage(CODE_WRITE, "HUSKY_OADC_MISC", [data])
 
 
 class HuskyErrors(ChipWhispererSAMErrors):
@@ -1878,8 +1880,12 @@ class LASettings(util.DisableNewAttr):
     def trigger_now(self):
         """Trigger the capture manually.
         """
-        self.oa.sendMessage(CODE_WRITE, "LA_MANUAL_CAPTURE", [1], Validate=False)
-        self.oa.sendMessage(CODE_WRITE, "LA_MANUAL_CAPTURE", [0], Validate=False)
+        # to replicate previous behaviour (when LA_MANUAL_CAPTURE was a separate register), and to keep
+        # things simple, don't set arm bit if it wasn't previously set:
+        arm_bit = self.oa.sendMessage(CODE_READ, "LA_ARM", Validate=False, maxResp=1)[0] & 0x01
+        self.oa.sendMessage(CODE_WRITE, "LA_ARM", [0x80 | arm_bit], Validate=False)
+        # must not re-set arm bit!
+        self.oa.sendMessage(CODE_WRITE, "LA_ARM", [0], Validate=False)
 
 
     @staticmethod
@@ -1928,8 +1934,8 @@ class LASettings(util.DisableNewAttr):
         Args:
             depth (int): capture <depth> samples of each signal. 16-bit value, in range [1, scope.LA.max_capture_depth]
         """
-        raw = self.oa.sendMessage(CODE_READ, "LA_CAPTURE_DEPTH", Validate=False, maxResp=2)
-        return int.from_bytes(raw, byteorder='little')
+        raw = self.oa.sendMessage(CODE_READ, "LA_CONFIG", Validate=False, maxResp=7)
+        return int.from_bytes(raw[3:], byteorder='little')
 
     @capture_depth.setter
     def capture_depth(self, depth):
@@ -1937,7 +1943,10 @@ class LASettings(util.DisableNewAttr):
             raise ValueError("Maximum capture depth is %s" % self.max_capture_depth)
         if depth % 2:
             depth -= 1
-        self.oa.sendMessage(CODE_WRITE, "LA_CAPTURE_DEPTH", int.to_bytes(depth, length=2, byteorder='little'), Validate=False)
+        raw = self.oa.sendMessage(CODE_READ, "LA_CONFIG", Validate=False, maxResp=3)
+        val = list(int.to_bytes(depth, length=4, byteorder='little'))
+        raw.extend(val)
+        self.oa.sendMessage(CODE_WRITE, "LA_CONFIG", raw, Validate=False)
 
 
     @property
@@ -1946,24 +1955,25 @@ class LASettings(util.DisableNewAttr):
         and trace components share the same FPGA storage, so they cannot be
         simultaneously enabled.
         """
-        raw = self.oa.sendMessage(CODE_READ, "LA_ENABLED", Validate=False, maxResp=1)[0] & 0x01
-        if raw:
+        val = self.oa.sendMessage(CODE_READ, "LA_ENABLED", Validate=False, maxResp=1)[0] & 0x01
+        if val:
             return True
         else:
             return False
 
     @enabled.setter
     def enabled(self, enable):
-        raw = self.oa.sendMessage(CODE_READ, "LA_ENABLED", Validate=False, maxResp=1)[0]
+        val = self.oa.sendMessage(CODE_READ, "LA_ENABLED", Validate=False, maxResp=1)[0]
         if enable:
-            val = raw | 0x01
+            # set enabled bit and clear powerdown bit:
+            val |= 0x01
+            val &= 0x7F
             # only one of Trace/LA can be enabled at once:
             if self._scope.trace.enabled and self._scope.trace.capture.mode != 'off':
                 scope_logger.warning("Can't enable scope.LA and scope.trace simultaneously; turning off scope.trace.")
                 self._scope.trace.enabled = False
-            self.clkgen_enabled = True
         else:
-            val = raw & 0xfe
+            val &= 0xfe
         self.oa.sendMessage(CODE_WRITE, "LA_ENABLED", [val], Validate=False)
         self.reset_MMCM()
 
@@ -1975,21 +1985,20 @@ class LASettings(util.DisableNewAttr):
         If you run into temperature issues and don't require the logic analyzer
         or debug trace functionality, power down this MMCM.
         """
-        raw = self.oa.sendMessage(CODE_READ, "LA_POWERDOWN", Validate=False, maxResp=1)[0]
-        if raw == 1:
+        val = self.oa.sendMessage(CODE_READ, "LA_ENABLED", Validate=False, maxResp=1)[0]
+        if val & 0x80:
             return False
-        elif raw == 0:
-            return True
         else:
-            raise ValueError("Unexpected: read %d" % raw)
+            return True
 
     @clkgen_enabled.setter
     def clkgen_enabled(self, enable):
+        val = self.oa.sendMessage(CODE_READ, "LA_ENABLED", Validate=False, maxResp=1)[0]
         if enable:
-            val = [0]
+            val &= 0x7F
         else:
-            val = [1]
-        self.oa.sendMessage(CODE_WRITE, "LA_POWERDOWN", val, Validate=False)
+            val |= 0x80
+        self.oa.sendMessage(CODE_WRITE, "LA_ENABLED", [val], Validate=False)
         self.reset_MMCM()
 
 
@@ -2228,7 +2237,7 @@ class LASettings(util.DisableNewAttr):
     def source_clock_frequency(self):
         """Report the actual clock frequency of the input clock to the shared LA/trace MMCM.
         """
-        raw = int.from_bytes(self.oa.sendMessage(CODE_READ, "LA_SOURCE_FREQ", Validate=False, maxResp=4), byteorder='little')
+        raw = int.from_bytes(self.oa.sendMessage(CODE_READ, "LA_CONFIG", Validate=False, maxResp=13)[9:], byteorder='little')
         freq = raw * 96e6 / float(pow(2,23))
         return freq
 
@@ -2310,6 +2319,7 @@ class LASettings(util.DisableNewAttr):
 
 
     def _setClkSource(self, source):
+        raw = self.oa.sendMessage(CODE_READ, "LA_CONFIG", Validate=False, maxResp=1)
         if source == 'target':
             val = [0]
         elif source == 'usb':
@@ -2318,10 +2328,11 @@ class LASettings(util.DisableNewAttr):
             val = [2]
         else:
             raise ValueError("Must be one of 'target', 'usb', or 'pll'")
-        self.oa.sendMessage(CODE_WRITE, "LA_CLOCK_SOURCE", val, Validate=False)
+        raw.extend(val)
+        self.oa.sendMessage(CODE_WRITE, "LA_CONFIG", raw, Validate=False)
 
     def _getClkSource(self):
-        raw = self.oa.sendMessage(CODE_READ, "LA_CLOCK_SOURCE", Validate=False, maxResp=1)[0]
+        raw = self.oa.sendMessage(CODE_READ, "LA_CONFIG", Validate=False, maxResp=2)[1]
         if raw == 0:
             return 'target'
         elif raw == 1:
@@ -2332,6 +2343,7 @@ class LASettings(util.DisableNewAttr):
             raise ValueError("Unexpected: read %d" % raw)
 
     def _setTriggerSource(self, source):
+        raw = self.oa.sendMessage(CODE_READ, "LA_CONFIG", Validate=False, maxResp=2)
         if source == 'glitch':
             val = [0]
         elif source == 'capture':
@@ -2358,10 +2370,11 @@ class LASettings(util.DisableNewAttr):
             val = [0x28 + int(source[-1]) - 1]
         else:
             raise ValueError("Must be one of 'glitch', 'capture', 'glitch_source', 'HS1', '[rising|falling]_userio_d[0-7]', or [rising|falling]_tio[0-3]")
-        self.oa.sendMessage(CODE_WRITE, "LA_TRIGGER_SOURCE", val, Validate=False)
+        raw.extend(val)
+        self.oa.sendMessage(CODE_WRITE, "LA_CONFIG", raw, Validate=False)
 
     def _getTriggerSource(self):
-        raw = self.oa.sendMessage(CODE_READ, "LA_TRIGGER_SOURCE", Validate=False, maxResp=1)[0]
+        raw = self.oa.sendMessage(CODE_READ, "LA_CONFIG", Validate=False, maxResp=3)[2]
         if raw == 0:
             return 'glitch'
         elif raw == 1:
@@ -2399,10 +2412,12 @@ class LASettings(util.DisableNewAttr):
         if factor < 1 or factor > 2**16:
             raise ValueError("Error: downsample value out of range.")
         factor -= 1
-        self.oa.sendMessage(CODE_WRITE, "LA_DOWNSAMPLE", int.to_bytes(factor, length=2, byteorder='little'), Validate=False)
+        raw = self.oa.sendMessage(CODE_READ, "LA_CONFIG", Validate=False, maxResp=7)
+        raw.extend(list(int.to_bytes(factor, length=2, byteorder='little')))
+        self.oa.sendMessage(CODE_WRITE, "LA_CONFIG", raw, Validate=False)
 
     def _getDownsample(self):
-        return int.from_bytes(self.oa.sendMessage(CODE_READ, "LA_DOWNSAMPLE", Validate=False, maxResp=2), byteorder='little') + 1
+        return int.from_bytes(self.oa.sendMessage(CODE_READ, "LA_CONFIG", Validate=False, maxResp=9)[7:], byteorder='little') + 1
 
 
     def _setCaptureGroup(self, group):
@@ -2422,10 +2437,10 @@ class LASettings(util.DisableNewAttr):
             num = 6
         else:
             raise ValueError("invalid group name")
-        self.oa.sendMessage(CODE_WRITE, "LA_CAPTURE_GROUP", [num], Validate=False)
+        self.oa.sendMessage(CODE_WRITE, "LA_CONFIG", [num], Validate=False)
 
     def _getCaptureGroup(self):
-        num = self.oa.sendMessage(CODE_READ, "LA_CAPTURE_GROUP", Validate=False, maxResp=1)[0]
+        num = self.oa.sendMessage(CODE_READ, "LA_CONFIG", Validate=False, maxResp=1)[0]
         if num == 0:
             group = 'glitch'
         elif num == 1:
@@ -2585,12 +2600,15 @@ class ADS4128Settings(util.DisableNewAttr):
         return self.setMode(val)
 
     def setMode(self, mode):
+        no_clip = self.oa.sendMessage(CODE_READ, "HUSKY_OADC_MISC", maxResp=1)[0]
         if mode == "normal":
+            no_clip &= 0b11111110
             self.set_normal_settings()
-            self.oa.sendMessage(CODE_WRITE, "NO_CLIP_ERRORS", [0])
+            self.oa.sendMessage(CODE_WRITE, "HUSKY_OADC_MISC", [no_clip])
         elif mode in ("test ramp", "test alternating"):
+            no_clip |= 0x01
             self.set_test_settings(mode)
-            self.oa.sendMessage(CODE_WRITE, "NO_CLIP_ERRORS", [1])
+            self.oa.sendMessage(CODE_WRITE, "HUSKY_OADC_MISC", [no_clip])
         else:
             raise ValueError("Invalid mode, only 'normal', 'test ramp' or 'test alternating' allowed")
 
@@ -2623,3 +2641,4 @@ class ADS4128Settings(util.DisableNewAttr):
     @hi_perf.setter
     def hi_perf(self, val):
         return self.set_hi_perf(val)
+

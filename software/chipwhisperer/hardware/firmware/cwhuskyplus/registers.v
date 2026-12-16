@@ -254,6 +254,7 @@ Note: some register bitfields are defined in reg_clockglitch.v and reg_chipwhisp
 `define CLOCKGLITCH_OFFSET      25
 `define OFFSET_ADDR             26
 `define FIFO_CONFIG             27
+`define CLOCK_DROP              28
 `define ADC_LOW_RES             29
 
 `define DRP_ADDR                30
@@ -262,7 +263,7 @@ Note: some register bitfields are defined in reg_clockglitch.v and reg_chipwhisp
 `define NUM_SEGMENTS            32
 `define SEGMENT_CYCLES          33
 
-`define LED_SELECT              34
+`define HUSKY_OADC_MISC         34
 `define STREAM_SEGMENT_THRESHOLD 35
 `define FAST_FIFO_READ_MODE     36
 
@@ -275,8 +276,6 @@ Note: some register bitfields are defined in reg_clockglitch.v and reg_chipwhisp
 `define XADC_DRP_DATA           42
 `define XADC_STAT               43
 `define FIFO_STAT               44
-`define NO_CLIP_ERRORS          45
-`define DEBUG_FIFO_READS        46
 `define CLKGEN_POWERDOWN        48
 
 `define CLOCKGLITCH_POWERDOWN   49
@@ -295,22 +294,14 @@ Note: some register bitfields are defined in reg_clockglitch.v and reg_chipwhisp
 `define CG2_DRP_ADDR            64
 `define CG2_DRP_DATA            65
 
-`define FIFO_UNDERFLOW_COUNT    66
 `define FIFO_NO_UNDERFLOW_ERROR 67
 
 `define LA_DRP_ADDR             68
 `define LA_DRP_DATA             69
-`define LA_CLOCK_SOURCE         71
-`define LA_TRIGGER_SOURCE       72
-`define LA_POWERDOWN            73
 `define LA_DRP_RESET            74
-`define LA_MANUAL_CAPTURE       75
-`define LA_CAPTURE_GROUP        76
-`define LA_CAPTURE_DEPTH        77
-`define LA_DOWNSAMPLE           78
+`define LA_CONFIG               76
 `define LA_ARM                  98
 `define LA_ENABLED              99
-`define LA_SOURCE_FREQ          112
 
 `define CG1_DRP_RESET           79
 `define CG2_DRP_RESET           80
@@ -328,15 +319,12 @@ Note: some register bitfields are defined in reg_clockglitch.v and reg_chipwhisp
 `define BB_TRIG_DATA            83
 `define BB_TRIG_SELECT          84
 
-`define CAPTURE_DONE            89
-
 `define FIFO_FIRST_ERROR        90
 
 `define SEGMENT_CYCLE_COUNTER_EN 92
 
 `define MAX_SAMPLES_ADDR        93
 
-`define EXTERNAL_CLOCK          95
 `define COMPONENTS_EXIST        96
 
 `define SAD_REFERENCE           100
@@ -382,17 +370,36 @@ Note: some register bitfields are defined in reg_clockglitch.v and reg_chipwhisp
 `define REG_DDR_TRACE_START_ADDR 119
 `define REG_DDR_START_READ      125
 
-// list of holes in the register address space (to be used for new features):
-//`define UNUSED_ADDRESS 28
-//`define UNUSED_ADDRESS 47
-//`define UNUSED_ADDRESS 70
-//`define UNUSED_ADDRESS 85
-//`define UNUSED_ADDRESS 106
-//`define UNUSED_ADDRESS 94
-//`define UNUSED_ADDRESS 97
-//`define UNUSED_ADDRESS 86
-//`define UNUSED_ADDRESS 87
-//`define UNUSED_ADDRESS 109
+// Available addresses are grouped here.
+// The following are reserved for future internal use:
+//`define UNUSED_RESERVED_ADDRESS 28
+//`define UNUSED_RESERVED_ADDRESS 45
+//`define UNUSED_RESERVED_ADDRESS 46
+//`define UNUSED_RESERVED_ADDRESS 47
+//`define UNUSED_RESERVED_ADDRESS 66
+//`define UNUSED_RESERVED_ADDRESS 70
+//`define UNUSED_RESERVED_ADDRESS 71
+//`define UNUSED_RESERVED_ADDRESS 72
+//`define UNUSED_RESERVED_ADDRESS 73
+//`define UNUSED_RESERVED_ADDRESS 75
+//`define UNUSED_RESERVED_ADDRESS 77
+//`define UNUSED_RESERVED_ADDRESS 78
+//`define UNUSED_RESERVED_ADDRESS 85
+//`define UNUSED_RESERVED_ADDRESS 86
+
+// These addresses are meant for user customizations.
+// We will avoid using these unless absolutely necessary; you can
+// use them for your customizations and be fairly confident that they will
+// not be reclaimed in future updates.
+//`define UNUSED_USER_ADDRESS 87
+//`define UNUSED_USER_ADDRESS 89
+//`define UNUSED_USER_ADDRESS 94
+//`define UNUSED_USER_ADDRESS 95
+//`define UNUSED_USER_ADDRESS 97
+//`define UNUSED_USER_ADDRESS 106
+//`define UNUSED_USER_ADDRESS 109
+//`define UNUSED_USER_ADDRESS 112
+
 
 `define REGISTER_VERSION 2
 

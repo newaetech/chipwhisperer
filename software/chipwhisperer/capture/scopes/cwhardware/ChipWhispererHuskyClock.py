@@ -1299,6 +1299,9 @@ class ChipWhispererHuskyClock(util.DisableNewAttr):
             self.pll.cache_all_registers()
             self.extclk_monitor_enabled = False
             self.pll._pll_src_setter("xtal")
+            data = self.oa.sendMessage(CODE_READ, "CW_EXTCLK_ADDR", maxResp=1)[0]
+            data &= 0x7F # clear bit 7
+            self.oa.sendMessage(CODE_WRITE, "CW_EXTCLK_ADDR", [data])
             scope_logger.debug('clkgen_src calling _clkgen_freq_setter')
             try:
                 self._clkgen_freq_setter(target_freq)
@@ -1306,7 +1309,6 @@ class ChipWhispererHuskyClock(util.DisableNewAttr):
                 self.pll._reset_if_needed()
                 self.pll.sync_clocks()
                 self.pll.update_fpga_vco(self.pll._mmcm_vco_freq)
-                self.oa.sendMessage(CODE_WRITE, "EXTERNAL_CLOCK", [0])
             except Exception as e:
                 scope_logger.error('Failed to update clkgen_src: %s' % e)
                 self.pll._registers_cached = False
@@ -1314,6 +1316,7 @@ class ChipWhispererHuskyClock(util.DisableNewAttr):
         elif clk_src in ["extclk", 'extclk_aux_io']:
             self.pll.cache_all_registers()
             data = self.oa.sendMessage(CODE_READ, "CW_EXTCLK_ADDR", maxResp=1)[0]
+            data |= 0x80 # set bit 7
             if clk_src == 'extclk':
                 #set bits [2:0] to 011:
                 data &= 0xf8
@@ -1332,7 +1335,6 @@ class ChipWhispererHuskyClock(util.DisableNewAttr):
                 self.pll.sync_clocks()
                 self.extclk_monitor_enabled = True
                 self.pll.update_fpga_vco(self.pll._mmcm_vco_freq)
-                self.oa.sendMessage(CODE_WRITE, "EXTERNAL_CLOCK", [1])
             except Exception as e:
                 scope_logger.error('Failed to update clkgen_src: %s' % e)
                 self.pll._registers_cached = False

@@ -266,7 +266,7 @@ class OpenADCInterface(util.DisableNewAttr):
         """
         payload = util.get_bytes_memview(payload)
         if len(payload) < 1:
-            scope_logger.warning('Invalid payload for mode')
+            scope_logger.warning('Address %d: invalid payload for mode' % address)
             return
 
         address = self._address_str2int(address)
@@ -612,17 +612,17 @@ class OpenADCInterface(util.DisableNewAttr):
     def set_clip_errors_disabled(self, disable):
         if not self._is_husky:
             raise ValueError("For CW-Husky only.")
-        raw = self.sendMessage(CODE_READ, "NO_CLIP_ERRORS", maxResp=1)[0]
+        raw = self.sendMessage(CODE_READ, "HUSKY_OADC_MISC", maxResp=1)[0]
         if disable:
             raw |= 1 # set bit 0
         else:
-            raw &= 2 # clear bit 0
-        self.sendMessage(CODE_WRITE, "NO_CLIP_ERRORS", [raw])
+            raw &= 0xfe # clear bit 0
+        self.sendMessage(CODE_WRITE, "HUSKY_OADC_MISC", [raw])
 
     def clip_errors_disabled(self):
         if not self._is_husky:
             raise ValueError("For CW-Husky only.")
-        if self.sendMessage(CODE_READ, "NO_CLIP_ERRORS", maxResp=1)[0] & 1:
+        if self.sendMessage(CODE_READ, "HUSKY_OADC_MISC", maxResp=1)[0] & 1:
             return True
         else:
             return False
@@ -630,17 +630,17 @@ class OpenADCInterface(util.DisableNewAttr):
     def set_lo_gain_errors_disabled(self, disable):
         if not self._is_husky:
             raise ValueError("For CW-Husky only.")
-        raw = self.sendMessage(CODE_READ, "NO_CLIP_ERRORS", maxResp=1)[0]
+        raw = self.sendMessage(CODE_READ, "HUSKY_OADC_MISC", maxResp=1)[0]
         if disable:
             raw |= 2 # set bit 1
         else:
-            raw &= 1 # clear bit 1
-        self.sendMessage(CODE_WRITE, "NO_CLIP_ERRORS", [raw])
+            raw &= 0xFD # clear bit 1
+        self.sendMessage(CODE_WRITE, "HUSKY_OADC_MISC", [raw])
 
     def lo_gain_errors_disabled(self):
         if not self._is_husky:
             raise ValueError("For CW-Husky only.")
-        if self.sendMessage(CODE_READ, "NO_CLIP_ERRORS", maxResp=1)[0] & 2:
+        if self.sendMessage(CODE_READ, "HUSKY_OADC_MISC", maxResp=1)[0] & 2:
             return True
         else:
             return False
@@ -814,7 +814,7 @@ class OpenADCInterface(util.DisableNewAttr):
         if self._is_husky and poll_done:
             # poll Husky to find out when the capture is complete:
             starttime = datetime.datetime.now()
-            while not self.sendMessage(CODE_READ, "CAPTURE_DONE", maxResp=1)[0]:
+            while not (self.sendMessage(CODE_READ, "FIFO_STATE", maxResp=1)[0] & 2**7):
                 diff = datetime.datetime.now() - starttime
                 if (diff.total_seconds() > self._timeout):
                     scope_logger.warning('Timeout in OpenADC capture() waiting for scope "done" to go high.')
@@ -1790,7 +1790,7 @@ class TriggerSettings(util.DisableNewAttr):
         """
         if not self._is_husky:
             raise ValueError("For CW-Husky only.")
-        state = self.oa.sendMessage(CODE_READ, "FIFO_STATE", maxResp=1)[0]
+        state = (self.oa.sendMessage(CODE_READ, "FIFO_STATE", maxResp=1)[0] & 127)
         if state == 0:
             return 'IDLE'
         elif state == 1:
@@ -2396,18 +2396,20 @@ class TriggerSettings(util.DisableNewAttr):
 
     def _set_test_mode(self, enabled):
         self._test_mode = enabled
+        fifo_config = self.oa.sendMessage(CODE_READ, "FIFO_CONFIG", maxResp=1)[0]
+        no_clip = self.oa.sendMessage(CODE_READ, "HUSKY_OADC_MISC", maxResp=1)[0]
         if enabled:
-            fifo_config = self.oa.sendMessage(CODE_READ, "FIFO_CONFIG", maxResp=1)[0]
             fifo_config &= 0b11111101
+            no_clip |= 0x01
             self.oa.sendMessage(CODE_WRITE, "FIFO_CONFIG", [fifo_config])
-            self.oa.sendMessage(CODE_WRITE, "NO_CLIP_ERRORS", [1])
+            self.oa.sendMessage(CODE_WRITE, "HUSKY_OADC_MISC", [no_clip])
             if self._bits_per_sample == 8:
                 self.oa.sendMessage(CODE_WRITE, "ADC_LOW_RES", [3]) # store LSB instead of MSB
         else:
-            fifo_config = self.oa.sendMessage(CODE_READ, "FIFO_CONFIG", maxResp=1)[0]
             fifo_config |= 0b00000010
+            no_clip &= 0b11111110
             self.oa.sendMessage(CODE_WRITE, "FIFO_CONFIG", [fifo_config])
-            self.oa.sendMessage(CODE_WRITE, "NO_CLIP_ERRORS", [0])
+            self.oa.sendMessage(CODE_WRITE, "HUSKY_OADC_MISC", [no_clip])
             self.bits_per_sample = self._bits_per_sample #shorthand to clear the LSB setting
 
 
@@ -2513,7 +2515,7 @@ class TriggerSettings(util.DisableNewAttr):
         """
         if self.oa is None or not self._is_husky:
             return 0
-        return self.oa.sendMessage(CODE_READ, "FIFO_UNDERFLOW_COUNT", maxResp=1)[0]
+        return self.oa.sendMessage(CODE_READ, "FIFO_STAT", maxResp=5)[4]
 
 
     def _set_timeout(self, timeout):
