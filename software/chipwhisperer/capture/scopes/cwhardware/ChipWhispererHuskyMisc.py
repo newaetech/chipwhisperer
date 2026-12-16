@@ -452,10 +452,10 @@ class LEDSettings(util.DisableNewAttr):
     def setting(self):
         """Front-panel LED sources.
 
-        #. default: green=armed, blue=capture, top red=PLL lock fail, bottom red=glitch
-        #. green: USB clock heartbeat, blue=CLKGEN clock heartbeat
-        #. green: ADC sampling clock heartbeat, blue=PLL reference clock heartbeat
-        #. green: PLL clock heartbeat, blue=external clock change detected
+        0. (default) green=armed, blue=capture, top red=PLL lock fail, bottom red=glitch
+        1. green=USB clock heartbeat, blue=CLKGEN clock heartbeat
+        2. green=ADC sampling clock heartbeat, blue=PLL reference clock heartbeat
+        3. green=PLL clock heartbeat, blue=external clock change detected
 
         In all cases, blinking red lights indicate a temperature, voltage, or
         sampling error (see scope.XADC.status and scope.adc.errors for details),
@@ -2263,39 +2263,39 @@ class LASettings(util.DisableNewAttr):
 
         * 'glitch' (group 0):
 
-          #. glitch output
-          #. source clock of glitch module
-          #. glitch internal MMCM1 (offset) output
-          #. glitch internal MMCM2 (width) output
-          #. glitch go internal signal
-          #. capture trigger
-          #. glitch enable
-          #. manual glitch trigger in source clock domain (e.g. signal 1 of this group)
-          #. glitch trigger in MMCM1 clock domain
+          0. glitch output
+          1. source clock of glitch module
+          2. glitch internal MMCM1 (offset) output
+          3. glitch internal MMCM2 (width) output
+          4. glitch go internal signal
+          5. capture trigger
+          6. glitch enable
+          7. manual glitch trigger in source clock domain (e.g. signal 1 of this group)
+          8. glitch trigger in MMCM1 clock domain
 
         * 'CW 20-pin' (group 1):
 
-          #. IO1
-          #. IO2
-          #. IO3
-          #. IO4
-          #. HS1
-          #. HS2
-          #. AUX MCX
-          #. TRIG MCX
-          #. ADC sampling clock
+          0. IO1
+          1. IO2
+          2. IO3
+          3. IO4
+          4. HS1
+          5. HS2
+          6. AUX MCX
+          7. TRIG MCX
+          8. ADC sampling clock
 
         * 'USERIO 20-pin' (group 2):
 
-          #. D0
-          #. D1
-          #. D2
-          #. D3
-          #. D4
-          #. D5
-          #. D6
-          #. D7
-          #. CK
+          0. D0
+          1. D1
+          2. D2
+          3. D3
+          4. D4
+          5. D5
+          6. D6
+          7. D7
+          8. CK
 
         * 'trigger debug' (group 3) - for development only, definitions in Verilog source
         * 'internal trace 1' (group 4) - for development only, definitions in Verilog source
